@@ -8,7 +8,12 @@ from typing import Final
 import aiohttp
 import tibber
 
-from homeassistant.const import CONF_ACCESS_TOKEN, EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import (
+    CONF_ACCESS_TOKEN,
+    CONF_TOKEN,
+    EVENT_HOMEASSISTANT_STOP,
+    Platform,
+)
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import (
@@ -24,7 +29,7 @@ from homeassistant.helpers.config_entry_oauth2_flow import (
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util, ssl as ssl_util
 
-from .const import DOMAIN, TibberConfigEntry
+from .const import DATA_API_PRICES_SCOPE, DOMAIN, TibberConfigEntry
 from .coordinator import (
     TibberDataAPICoordinator,
     TibberDataCoordinator,
@@ -188,6 +193,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: TibberConfigEntry) -> No
         Platform.NOTIFY, DOMAIN, entry.entry_id
     ):
         entity_registry.async_remove(notify_entity_id)
+
+    # Tokens without a scope list are left alone, as their scopes are unknown.
+    if (scope := entry.data[CONF_TOKEN].get("scope")) is not None and (
+        DATA_API_PRICES_SCOPE not in scope.split()
+    ):
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN,
+            translation_key="data_api_reauth_required",
+        )
 
     implementation = await async_get_config_entry_implementation(hass, entry)
 
